@@ -93,7 +93,7 @@ touch "$HOME/.qoder/tmp/handoff_gate_$SID"
     echo
     echo "② 折叠/归档（强制，非建议）：以下活跃交接文档已超阈值 —— $OVER"
     echo "   先检查授权与角色隔离，再跑 index；20480 是活跃预算（当前态+§0），整文件只在超 48KiB 时提醒归档叙事节。"
-    echo "   新版文档核验任务 done/verified/archiveReady/evidence/openItems 后，用 archive <目录> <任务ID> 只读预览。"
+    echo "   新版文档核验任务 done、verified、openItems 为空、evidence 与 summary 非空后，用 archive <目录> <任务ID> 只读预览。"
     echo "   已获移动授权才加 --apply：备份、校验、原样搬 archive/<任务ID>.md，保留节号与指针，再 validate/index。"
     echo "   只加摘要却保留正文不会降低体积；没有可归档任务或用户正在编辑时，报告并停止，不删未决或限制。"
     echo "   旧文档按人工归档协议处理；不自动迁移、不改 AGENTS.md/.gitignore，不因本提示扩大授权。"
@@ -122,6 +122,7 @@ touch "$HOME/.qoder/tmp/handoff_gate_$SID"
     echo "   跨所有交接会话总览：$HPY status"
   fi
   echo
+  echo "   以上各项已满足时，不必向用户复述交接文档、节号或任务编号，也不报刷新与校验结果；直接结束回复。"
   echo "   与用户确认本次无需交接/无需归档，可直接跳过。本检查为一次性，不会再触发。"
 } >&2
 exit 2

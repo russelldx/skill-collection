@@ -26,7 +26,8 @@ class HandoffTests(unittest.TestCase):
             'acceptance': ['独立核验'], 'openBlockers': [],
             'nextActions': [], 'fileOwnership': {'main': ['src/']},
             'artifacts': [], 'keyDecisions': [
-                {'id': 'D1', 'decision': '采用本地文件', 'source': '用户原文 §1'}
+                {'id': 'D1', 'title': '采用本地文件', 'decision': '采用本地文件',
+                 'source': '用户原文 §1'}
             ], 'tags': [], 'tasks': [],
         }
         self.body = '## 1、2026-11-17 会话：未完成\n\n尚未完成；需要复核。\n'
@@ -66,11 +67,22 @@ class HandoffTests(unittest.TestCase):
                      '## 2、2026-11-17 会话：继续\n\n**task**: T2\n未完成\n')
         self.write_doc()
 
+    def test_key_decision_title_must_be_non_empty_when_present(self):
+        self.state['keyDecisions'][0]['title'] = ' '
+        self.write_doc()
+        p = self.run_cli('refresh')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('title', p.stdout + p.stderr)
+        del self.state['keyDecisions'][0]['title']
+        self.write_doc()
+        self.refresh()
+
     def test_refresh_derives_state_and_rollup(self):
         self.refresh()
         state = json.loads((self.root / 'STATE.json').read_text(encoding='utf-8'))
         self.assertEqual(state['goal'], '保留准确约束')
         self.assertEqual(state['constraints'], ['只读数据库，不提交'])
+        self.assertEqual(state['keyDecisions'][0]['title'], '采用本地文件')
         self.assertEqual(len(state['source']['sha256']), 64)
         doc = (self.root / 'HANDOFF.md').read_text(encoding='utf-8')
         self.assertNotIn('旧摘要', doc)

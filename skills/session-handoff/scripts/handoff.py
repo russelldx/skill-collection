@@ -315,6 +315,8 @@ def validate_current(state):
         if not isinstance(decision, dict) or any(not isinstance(decision.get(k), str) or not decision[k].strip()
                                                 for k in ('id', 'decision', 'source')):
             raise ValueError('keyDecisions 需要 id/decision/source；不从摘要猜原文')
+        if 'title' in decision and (not isinstance(decision['title'], str) or not decision['title'].strip()):
+            raise ValueError('keyDecisions 的 title 须为非空字符串')
 
 
 def current_source(path, text):

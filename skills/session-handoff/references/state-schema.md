@@ -28,7 +28,7 @@ AGENTS.md 继续保存背景、架构、规范和交接路径；已有 agent 定
 | `workDir` | 可选，临时文件目录，默认 `_work/`，须在功能目录内；由 context 输出，validate/temps 核对 |
 | `tempPolicy` | 可选，临时文件生命周期、保留期限与 `%TEMP%` 例外路径说明；由 context 输出，不自动解析期限 |
 | `artifacts` | 关键产物的路径和用途，长日志仅放引用 |
-| `keyDecisions` | 仅当前有效的裁决，每项必须有 id/decision/source；source 指向原始用户裁决或证据，不能指向另一层摘要 |
+| `keyDecisions` | 仅当前有效的裁决，每项必须有 id/decision/source；可选 `title` 为中文短标题（非空字符串），供回复时称呼；source 指向原始用户裁决或证据，不能指向另一层摘要 |
 | `tags` | 可选标签列表 |
 | `goal` | 当前任务目标，不把多个无关项目塞成一个目标 |
 | `constraints` / `acceptance` | 必须保留的限制与验收标准，字符串列表；重要条件不可为凑预算删掉 |
@@ -51,6 +51,8 @@ AGENTS.md 继续保存背景、架构、规范和交接路径；已有 agent 定
 ID 使用1–64位英文字母、数字、下划线、短横线，首位字母或数字；不可当文件路径。事件节开头用 `**task**: T1` 关联，代码块中的标题/标记不作为节边界。一个事件节对应一个任务；混合记录先人工核对分节，不让脚本猜。功能目录名与当前态 `session` 同样使用 ASCII slug；中文主题写当前态 `title`、文档标题与事件正文，避免路径和命令行乱码。
 
 任务只有同时满足 done、verified=true、openItems=[]、非空 evidence 和 summary，且没有关联的未完成 nextActions 才可归档。`verified` 记录模型/人工实际核验，不是脚本代跑测试；待用户验收时保留在 openItems，不能为了归档强行关闭。不再要求额外的 archiveReady 标志；旧数据含此字段仍可读取，但不能把它当暂停开关，暂停原因应记入 openItems，模型归档前重新核对。
+
+节号、任务 ID、决策 ID 只在文件和命令里作寻址键。对用户提及这些记录时，用“日期 + 主题”或任务、决策的 `title`，不单独报编号；细则见 SKILL.md 的回复约定。
 
 STATE.json 在上述数据外增加 `source: {path, sha256}`，path 为规范化绝对来源路径，hash 覆盖当前文档除派生§0外的完整 UTF-8 内容；文档迁址后需核对并 refresh，不能把同名文件当同一来源。`validate/context` 对比完整派生数据与§0，可发现同日变更、手改STATE和摘要漂移；不是只比较日期。外部证据文件未纳入此hash，重要操作前仍须复核。
 
