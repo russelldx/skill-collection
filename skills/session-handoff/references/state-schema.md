@@ -25,6 +25,8 @@ AGENTS.md 继续保存背景、架构、规范和交接路径；已有 agent 定
 | `openBlockers` | 字符串列表，只列未决事项 |
 | `nextActions` | 待办列表；对象可包含 id/desc/owner/done/task，done 必须是布尔值，task 关联稳定任务ID；不能用字符串“false” |
 | `fileOwnership` | 角色或会话 → 文件域；不代替 TEAM.md 的认领与权限协议 |
+| `workDir` | 可选，临时文件目录，默认 `_work/`，须在功能目录内；由 context 输出，validate/temps 核对 |
+| `tempPolicy` | 可选，临时文件生命周期、保留期限与 `%TEMP%` 例外路径说明；由 context 输出，不自动解析期限 |
 | `artifacts` | 关键产物的路径和用途，长日志仅放引用 |
 | `keyDecisions` | 仅当前有效的裁决，每项必须有 id/decision/source；source 指向原始用户裁决或证据，不能指向另一层摘要 |
 | `tags` | 可选标签列表 |
@@ -46,7 +48,7 @@ AGENTS.md 继续保存背景、架构、规范和交接路径；已有 agent 定
 }
 ```
 
-ID 使用1–64位英文字母、数字、下划线、短横线，首位字母或数字；不可当文件路径。事件节开头用 `**task**: T1` 关联，代码块中的标题/标记不作为节边界。一个事件节对应一个任务；混合记录先人工核对分节，不让脚本猜。
+ID 使用1–64位英文字母、数字、下划线、短横线，首位字母或数字；不可当文件路径。事件节开头用 `**task**: T1` 关联，代码块中的标题/标记不作为节边界。一个事件节对应一个任务；混合记录先人工核对分节，不让脚本猜。功能目录名与当前态 `session` 同样使用 ASCII slug；中文主题写当前态 `title`、文档标题与事件正文，避免路径和命令行乱码。
 
 任务只有同时满足 done、verified=true、openItems=[]、非空 evidence 和 summary，且没有关联的未完成 nextActions 才可归档。`verified` 记录模型/人工实际核验，不是脚本代跑测试；待用户验收时保留在 openItems，不能为了归档强行关闭。不再要求额外的 archiveReady 标志；旧数据含此字段仍可读取，但不能把它当暂停开关，暂停原因应记入 openItems，模型归档前重新核对。
 
@@ -105,6 +107,7 @@ python scripts/handoff.py context "<目录>" --query "关键词" --task T1
 python scripts/handoff.py init "<获准空目录>" --title "任务"
 python scripts/handoff.py refresh "<目录>"
 python scripts/handoff.py validate "<目录>"
+python scripts/handoff.py temps "<目录>"
 python scripts/handoff.py archive "<目录>" T1
 python scripts/handoff.py archive "<目录>" T1 --apply
 python scripts/handoff.py index "<目录>"
@@ -113,7 +116,7 @@ python scripts/handoff.py search "<目录>" "关键词" --task T1 -k 3
 python scripts/handoff.py status "<获准根目录>" --max-depth 2 --status in-progress,blocked
 ```
 
-主文档：HANDOFF.md → 根目录唯一中文交接/实施计划文件 → `--doc` 指定。路径必须留在所选目录内，不沿越界链接读取。index 保护手工 INDEX.md，必要时生成 INDEX.generated.md；其活跃预算（当前态+§0）与 Stop 默认一致，都是 20480 字节；整文件 48KiB 只做叙事堆积提醒，不是 token 数。
+主文档：HANDOFF.md → 根目录唯一中文交接/实施计划文件 → `--doc` 指定。路径必须留在所选目录内，不沿越界链接读取。index 保护手工 INDEX.md，必要时生成 INDEX.generated.md；其活跃预算（当前态+§0）与 Stop 默认一致，都是 20480 字节；整文件 48KiB 只做叙事堆积提醒，不是 token 数。`temps` 只读输出声明的 `workDir`、未声明/工作区/`%TEMP%` 同名目录的体积与最近修改日期以及空目录清单，不删除文件；清理须用户授权后按清单处理。validate 对旧文档缺「临时文件规范」节、声明的临时目录缺失、存在未声明 `_work/` 或非 ASCII 目录/session/任务ID只报 WARN（退出1），不报 ERR、不阻止 context/refresh，也不改写历史事件。
 
 旧v1文档：validate/index/search/status 继续可用，context/refresh 不擅自迁移。获得该文档编辑授权后，备份原文，按模板抽取当前仍有效目标/限制/验收/状态，增添当前态块；保留事件正文与稳定节号。人工核对不存在信息丢失后 refresh → validate → context。不要使用 init --force 覆盖既有交接。
 
@@ -133,7 +136,7 @@ refresh/archive 使用协作式独占锁、预期字节复核与原子替换；�
   2026-11-25--import/HANDOFF.md  用户要求按日期命名的导入功能（同一功能沿用此目录）
 ```
 
-用户明确要求按日期命名子目录时，用 `<YYYY-MM-DD>--<功能名>`，日期固定为首次创建日；同一功能以后沿用该目录，不按新日期另建。主文档仍是该目录唯一的 HANDOFF.md（或唯一中文交接文档），当前态 `session`/`title` 写明功能身份，用 `status` 的 TITLE/DIRECTORY 找回，不另建映射文件或全局注册表。
+用户明确要求按日期命名子目录时，用 `<YYYY-MM-DD>--<功能名>`，日期固定为首次创建日；同一功能以后沿用该目录，不按新日期另建。功能目录名使用 ASCII slug；主文档仍是该目录唯一的 HANDOFF.md（或唯一中文交接文档），当前态 `title` 可写中文主题，用 `status` 的 TITLE/DIRECTORY 找回，不另建映射文件或全局注册表。
 
 ```bash
 python scripts/handoff.py status ".handoff" --max-depth 1

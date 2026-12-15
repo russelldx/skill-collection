@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,7 @@ class HandoffTests(unittest.TestCase):
         text = '# 示例\n\n## 当前态\n\n```handoff-state\n'
         text += json.dumps(self.state, ensure_ascii=False, indent=2)
         text += '\n```\n\n## 0、滚动摘要\n\n旧摘要\n\n' + self.body
+        text += '\n\n## 临时文件规范\n\n- 统一目录：`_work/`。\n'
         (self.root / 'HANDOFF.md').write_text(text, encoding='utf-8')
 
     def run_cli(self, command, *args, ok=None):
@@ -592,6 +594,99 @@ class HandoffTests(unittest.TestCase):
         self.root = new
         self.run_cli('validate', ok=0)
         self.run_cli('context', ok=0)
+
+    def test_init_creates_workdir_and_temp_policy_section(self):
+        new = self.root / 'new-task'
+        p = subprocess.run([sys.executable, '-X', 'utf8', '-B', str(SCRIPT),
+                            'init', str(new), '--title', '新任务'], capture_output=True, encoding='utf-8')
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertTrue((new / '_work').is_dir())
+        self.assertFalse((new / 'archive').exists())
+        self.assertFalse((new / '.backup').exists())
+        doc = (new / 'HANDOFF.md').read_text(encoding='utf-8')
+        self.assertIn('## 临时文件规范', doc)
+        state = json.loads((new / 'STATE.json').read_text(encoding='utf-8'))
+        self.assertEqual(state['workDir'], '_work/')
+        self.assertIn('tempPolicy', state)
+        self.assertEqual(state['session'], 'new-task')
+        self.root = new
+        self.run_cli('validate', ok=0)
+        ctx = json.loads(self.run_cli('context', ok=0).stdout)
+        self.assertEqual(ctx['current']['workDir'], '_work/')
+        self.assertIn('tempPolicy', ctx['current'])
+
+    def test_init_rejects_non_ascii_directory_slug(self):
+        bad = self.root / '中文任务'
+        p = subprocess.run([sys.executable, '-X', 'utf8', '-B', str(SCRIPT),
+                            'init', str(bad)], capture_output=True, encoding='utf-8')
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertIn('ASCII slug', p.stdout + p.stderr)
+        self.assertFalse((bad / 'HANDOFF.md').exists())
+
+    def test_validate_warns_missing_temp_section_without_error(self):
+        self.refresh()
+        p = self.root / 'HANDOFF.md'
+        text = p.read_text(encoding='utf-8').replace('## 临时文件规范', '## 其他')
+        p.write_text(text, encoding='utf-8')
+        self.refresh()
+        result = self.run_cli('validate')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('临时文件规范', result.stdout)
+        self.assertNotIn('ERROR:', result.stdout)
+
+    def test_validate_temp_dir_declaration_checks(self):
+        self.state['workDir'] = '_work/'
+        self.write_doc()
+        self.refresh()
+        result = self.run_cli('validate')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('声明的临时目录不存在', result.stdout)
+        (self.root / '_work').mkdir()
+        self.run_cli('validate', ok=0)
+        self.state.pop('workDir')
+        self.write_doc()
+        self.refresh()
+        result = self.run_cli('validate')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('未声明', result.stdout)
+
+    def test_validate_warns_non_ascii_session_and_task_ids(self):
+        self.state['session'] = '中文会话'
+        self.task()
+        self.body = self.body.replace('**task**: T1', '**task**: 第1批')
+        self.write_doc()
+        self.refresh()
+        result = self.run_cli('validate')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('session 含非 ASCII', result.stdout)
+        self.assertIn('**task**', result.stdout)
+
+    def test_temps_is_read_only_and_reports_declared_and_scattered_dirs(self):
+        ws = Path(self.tmp.name) / 'workspace'
+        feature = ws / '.handoff' / ('demo-temps-' + str(os.getpid()))
+        p = subprocess.run([sys.executable, '-X', 'utf8', '-B', str(SCRIPT),
+                            'init', str(feature), '--title', '临时文件'], capture_output=True, encoding='utf-8')
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.root = feature
+        (feature / '_work' / 'a.bin').write_bytes(b'12345')
+        (ws / '_work').mkdir(parents=True)
+        (ws / '_work' / 'b.bin').write_bytes(b'1234567')
+        temp_dir = Path(tempfile.gettempdir()) / feature.name
+        temp_dir.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, temp_dir, True)
+        (temp_dir / 'c.bin').write_bytes(b'123')
+        before = self.snapshot()
+        ext_before = [str(x) for x in temp_dir.iterdir()]
+        result = self.run_cli('temps', ok=0)
+        data = json.loads(result.stdout)
+        kinds = {e['kind']: e for e in data['entries']}
+        self.assertEqual(kinds['declared']['bytes'], 5)
+        self.assertEqual(kinds['workspace']['bytes'], 7)
+        self.assertEqual(kinds['temp']['bytes'], 3)
+        self.assertIn('notice', data)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(ext_before, [str(x) for x in temp_dir.iterdir()])
+        self.assertTrue((ws / '_work' / 'b.bin').is_file())
 
 
 class CoordTests(unittest.TestCase):
